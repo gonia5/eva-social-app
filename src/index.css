@@ -1,0 +1,196 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --bg-cosmic-base: #07060D;
+    --bg-cosmic-surface: #0D0C18;
+    --bg-cosmic-card: #131124;
+    --bg-cosmic-glass: rgba(19, 17, 36, 0.75);
+    --border-neon-subtle: rgba(168, 85, 247, 0.18);
+    --border-neon-glow: rgba(168, 85, 247, 0.45);
+    --neon-blue: #3B82F6;
+    --neon-violet: #A855F7;
+    --neon-pink: #C084FC;
+  }
+
+  /* Native Mobile App Reset */
+  *, *::before, *::after {
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+    -webkit-touch-callout: none;
+  }
+
+  input, textarea, [contenteditable="true"] {
+    user-select: text;
+    -webkit-user-select: text;
+  }
+
+  html, body {
+    height: 100dvh;
+    height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    margin: 0;
+    padding: 0;
+    background-color: var(--bg-cosmic-base);
+    color: #F1F5F9;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "SF Arabic", system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    letter-spacing: normal;
+    line-height: 1.5;
+    overflow: hidden;
+    overscroll-behavior: none;
+    touch-action: pan-y;
+  }
+
+  #root {
+    height: 100dvh;
+    height: 100vh;
+    width: 100%;
+    max-width: 100%;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Completely Hide Web Scrollbars for Native Feel */
+  ::-webkit-scrollbar {
+    display: none;
+    width: 0px;
+    height: 0px;
+  }
+
+  * {
+    -ms-overflow-style: none; /* IE and Edge */
+    scrollbar-width: none; /* Firefox */
+    -webkit-overflow-scrolling: touch;
+  }
+}
+
+/* Safe Area Insets Utilities for Notches & Gesture Bars */
+.safe-top {
+  padding-top: max(env(safe-area-inset-top, 0px), 12px);
+}
+
+.safe-bottom {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 12px);
+}
+
+.safe-mb {
+  margin-bottom: max(env(safe-area-inset-bottom, 0px), 16px);
+}
+
+/* Glassmorphism & Neon Glow Utilities */
+.glass-panel {
+  background: rgba(16, 14, 30, 0.75);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(168, 85, 247, 0.15);
+}
+
+.glass-card {
+  background: rgba(19, 17, 36, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(139, 92, 246, 0.18);
+  box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+.glass-nav {
+  background: rgba(11, 9, 23, 0.92);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-top: 1px solid rgba(168, 85, 247, 0.2);
+}
+
+.gradient-neon {
+  background: linear-gradient(135deg, #3B82F6 0%, #A855F7 50%, #C084FC 100%);
+}
+
+.gradient-neon-subtle {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.15) 0%, rgba(168, 85, 247, 0.2) 50%, rgba(192, 132, 252, 0.15) 100%);
+}
+
+.gradient-text {
+  background: linear-gradient(135deg, #60A5FA 0%, #C084FC 50%, #F472B6 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.gradient-gold {
+  background: linear-gradient(135deg, #F59E0B 0%, #FBBF24 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.neon-glow {
+  box-shadow: 0 0 20px -3px rgba(168, 85, 247, 0.45);
+}
+
+.neon-glow-lg {
+  box-shadow: 0 0 35px -5px rgba(168, 85, 247, 0.65), 0 0 15px -3px rgba(59, 130, 246, 0.4);
+}
+
+.story-ring-active {
+  background: linear-gradient(45deg, #3B82F6, #A855F7, #EC4899, #F43F5E);
+  padding: 2.5px;
+}
+
+/* Like Heart Pulse Animation */
+@keyframes heartPulse {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35) rotate(-8deg); }
+  65% { transform: scale(0.9) rotate(4deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.animate-heart-pulse {
+  animation: heartPulse 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+/* Floating animation */
+@keyframes floatSlow {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-6px); }
+}
+
+.animate-float {
+  animation: floatSlow 4s ease-in-out infinite;
+}
+
+/* Apple iOS Typography & Spacing System */
+.ios-title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.35;
+  color: #FFFFFF;
+  letter-spacing: normal;
+}
+
+.ios-subtext {
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: #94A3B8;
+  letter-spacing: normal;
+}
+
+.ios-caption {
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  color: #94A3B8;
+  letter-spacing: normal;
+}
+
+.ios-prose {
+  font-size: 14px;
+  line-height: 1.65;
+  color: #E2E8F0;
+  letter-spacing: normal;
+  word-break: break-word;
+  overflow-wrap: break-word;
+}

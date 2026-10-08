@@ -1,0 +1,6 @@
+{
+  "name": "EVA Social Admin Console",
+  "description": "لوحة تحكم إدارية متطورة لتطبيق إيفا EVA لإدارة الأعضاء وحظر الحسابات وتعديل نقاط الخبرة XP ومراجعة المنشورات ومتابعة البلاغات متصلة بـ Supabase.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
