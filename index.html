@@ -2,55 +2,148 @@
 <html lang="ar" dir="rtl" class="dark">
   <head>
     <meta charset="UTF-8" />
+    <meta name="referrer" content="no-referrer" />
     <script>
       // Suppress Vite HMR WebSocket disconnect errors in AI Studio iframe environment
+      if (typeof console !== 'undefined' && console.error) {
+        var origConsoleError = console.error;
+        console.error = function () {
+          var msg = Array.prototype.slice.call(arguments).map(function (arg) {
+            return String(arg && (arg.stack || arg.message || arg) || '');
+          }).join(' ');
+          if (
+            msg.indexOf('WebSocket') !== -1 ||
+            msg.indexOf('closed without opened') !== -1 ||
+            msg.indexOf('@vite/client') !== -1 ||
+            msg.indexOf('[vite]') !== -1
+          ) {
+            return;
+          }
+          origConsoleError.apply(console, arguments);
+        };
+      }
+
+      if (typeof window !== 'undefined' && window.WebSocket) {
+        var OriginalWebSocket = window.WebSocket;
+        var PatchedWebSocket = function (url, protocols) {
+          var ws = protocols !== undefined ? new OriginalWebSocket(url, protocols) : new OriginalWebSocket(url);
+
+          var origSend = ws.send;
+          ws.send = function (data) {
+            if (ws.readyState === OriginalWebSocket.OPEN) {
+              try {
+                return origSend.call(ws, data);
+              } catch (err) {}
+            }
+          };
+
+          // If Vite HMR socket, prevent 'closed without opened' by dispatching synthetic open
+          if (protocols === 'vite-hmr') {
+            setTimeout(function () {
+              try {
+                ws.dispatchEvent(new Event('open'));
+              } catch (err) {}
+            }, 0);
+          }
+
+          ws.addEventListener('error', function (e) {
+            if (e && e.stopImmediatePropagation) e.stopImmediatePropagation();
+            if (e && e.preventDefault) e.preventDefault();
+          });
+          return ws;
+        };
+        PatchedWebSocket.prototype = OriginalWebSocket.prototype;
+        PatchedWebSocket.CONNECTING = OriginalWebSocket.CONNECTING || 0;
+        PatchedWebSocket.OPEN = OriginalWebSocket.OPEN || 1;
+        PatchedWebSocket.CLOSING = OriginalWebSocket.CLOSING || 2;
+        PatchedWebSocket.CLOSED = OriginalWebSocket.CLOSED || 3;
+        window.WebSocket = PatchedWebSocket;
+      }
       window.addEventListener('error', function (e) {
+        var msg = e ? (e.message || (e.error && (e.error.message || e.error.stack)) || '') : '';
+        var file = (e && e.filename) ? e.filename : '';
         if (
-          e.message &&
-          (e.message.includes('WebSocket') ||
-           e.message.includes('WebSocket closed without opened') ||
-           (e.filename && e.filename.includes('@vite/client')))
+          msg.indexOf('WebSocket') !== -1 ||
+          msg.indexOf('closed without opened') !== -1 ||
+          msg.indexOf('[vite]') !== -1 ||
+          file.indexOf('@vite/client') !== -1
         ) {
-          e.stopImmediatePropagation();
-          e.preventDefault();
+          if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+          if (e.preventDefault) e.preventDefault();
           return true;
         }
       }, true);
-      window.addEventListener('unhandledrejection', function (e) {
+      window.onerror = function (msg, url) {
+        var str = String(msg || '');
+        var file = String(url || '');
         if (
-          e.reason &&
-          (String(e.reason).includes('WebSocket') ||
-           String(e.reason?.message || '').includes('WebSocket'))
+          str.indexOf('WebSocket') !== -1 ||
+          str.indexOf('closed without opened') !== -1 ||
+          str.indexOf('[vite]') !== -1 ||
+          file.indexOf('@vite/client') !== -1
         ) {
-          e.stopImmediatePropagation();
-          e.preventDefault();
+          return true;
+        }
+      };
+      window.addEventListener('unhandledrejection', function (e) {
+        var reasonStr = String(e && (e.reason && (e.reason.message || e.reason.stack || e.reason)) || '');
+        if (
+          reasonStr.indexOf('WebSocket') !== -1 ||
+          reasonStr.indexOf('closed without opened') !== -1 ||
+          reasonStr.indexOf('[vite]') !== -1
+        ) {
+          if (e.stopImmediatePropagation) e.stopImmediatePropagation();
+          if (e.preventDefault) e.preventDefault();
         }
       }, true);
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-    <meta name="theme-color" content="#07060D" />
+    <meta name="theme-color" content="#000000" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="EVA" />
-    <title>EVA Social</title>
-    <meta name="description" content="مجتمع EVA - منصة التواصل الاجتماعي المستقبلية." />
-    <meta property="og:title" content="EVA Social" />
-    <meta property="og:description" content="مجتمع EVA - منصة التواصل الاجتماعي المستقبلية." />
+    <link rel="manifest" href="/manifest.json">
+    <link rel="icon" type="image/png" href="/assets/aistudio/file_00000000db748212851b5ea328b86deb_5c38dab8.png" />
+    <link rel="apple-touch-icon" href="/assets/aistudio/file_00000000db748212851b5ea328b86deb_5c38dab8.png">
+    <title>вιѕнσ</title>
+    <meta name="description" content="مجتمع вιѕнσ التفاعلي لمشاركة المنشورات والريلز والقصص والمحادثات الفورية." />
+    <meta property="og:title" content="вιѕнσ" />
+    <meta property="og:description" content="مجتمع вιѕнσ التفاعلي لمشاركة المنشورات والريلز والقصص والمحادثات الفورية." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Grand+Hotel&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Tajawal:wght@400;500;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <script>
+      (function() {
+        try {
+          var t = localStorage.getItem('eva-theme');
+          if (t === 'light') {
+            document.documentElement.classList.remove('dark');
+          } else {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
     <style>
       html, body {
-        background-color: #07060D !important;
         margin: 0 !important;
         padding: 0 !important;
+        background-color: #000000;
+      }
+      html.dark, html.dark body {
+        background-color: #000000 !important;
+        color: #f8fafc !important;
+      }
+      html:not(.dark), html:not(.dark) body {
+        background-color: #ffffff !important;
+        color: #0f172a !important;
       }
     </style>
   </head>
-  <body style="background-color: #07060D; margin: 0; padding: 0;" class="bg-[#07060D] text-slate-100 antialiased overflow-hidden select-none">
+  <body class="bg-white text-gray-900 dark:bg-[#000000] dark:text-slate-100 antialiased overflow-hidden select-none">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

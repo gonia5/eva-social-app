@@ -105,9 +105,17 @@ export function useReels(currentUser: EvaUser, users: EvaUser[] = []) {
       if (client && config.mode === 'live') {
         void client.from('eva_reels').update({ likes_count: nextLikesCount }).eq('id', reelId);
         if (nextLiked) {
-          void client.from('eva_reel_likes').insert([{ user_id: currentUser.id, reel_id: reelId }]);
+          void client.from('eva_reel_likes').insert([{ user_id: currentUser.id, reel_id: reelId }]).then((res) => {
+            if (res.error && res.error.message.includes('schema cache')) {
+              void client.from('reel_likes').insert([{ user_id: currentUser.id, reel_id: reelId }]);
+            }
+          });
         } else {
-          void client.from('eva_reel_likes').delete().eq('user_id', currentUser.id).eq('reel_id', reelId);
+          void client.from('eva_reel_likes').delete().eq('user_id', currentUser.id).eq('reel_id', reelId).then((res) => {
+            if (res.error && res.error.message.includes('schema cache')) {
+              void client.from('reel_likes').delete().eq('user_id', currentUser.id).eq('reel_id', reelId);
+            }
+          });
         }
       }
     },

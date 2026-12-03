@@ -1,578 +1,690 @@
 import React, { useState } from 'react';
 import { useEva } from '../context/EvaContext';
-import { UserAvatar } from './UserAvatar';
-import {
-  ArrowRight,
-  User,
-  Bell,
-  Wifi,
-  Lock,
-  Trash2,
-  Info,
-  HelpCircle,
-  LogOut,
-  Check,
-  Zap,
-  Edit3,
-  Shield,
-  MessageSquare,
-  Heart,
-  HardDrive,
-  Copy,
-  ExternalLink,
-  Sparkles,
-  X,
-  AlertTriangle,
-  Database,
-  UserCheck,
-} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { EditProfileModal } from './EditProfileModal';
+import NotificationSettings from './NotificationSettings';
+import { SecurityScreen } from './SecurityScreen';
+import { TermsAndGuidelinesScreen } from './TermsAndGuidelinesScreen';
+import { AboutAppScreen } from './AboutAppScreen';
+import { LevelBadge } from './LevelBadge';
+import { DEFAULT_USER_AVATAR_SVG, getAvatarOrDefault } from '../lib/normalize';
+import { checkIsDevAccount } from '../lib/devQaSandbox';
+import { isFounderAccount } from './FounderBadge';
+import { triggerWelcomeIntroPreview } from '../lib/welcomeIntro';
 
-interface SettingsScreenProps {
-  onBack: () => void;
+// 1. MODERN SVG ICONS (Clean, crisp 1.9 stroke weight)
+const Icons = {
+  Back: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-5 h-5">
+      <path d="M5 12h14M12 5l7 7-7 7" />
+    </svg>
+  ),
+  EditPencil: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+    </svg>
+  ),
+  Lock: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+      <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+    </svg>
+  ),
+  ShieldLock: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+      <rect x="9" y="11" width="6" height="5" rx="1" />
+      <path d="M10.5 11V9.5a1.5 1.5 0 0 1 3 0V11" />
+    </svg>
+  ),
+  Activity: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+    </svg>
+  ),
+  Bell: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h14s-3-2-3-9" />
+      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+    </svg>
+  ),
+  Sun: ({ className = 'w-[18px] h-[18px]' }: { className?: string }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <circle cx="12" cy="12" r="5" />
+      <line x1="12" y1="1" x2="12" y2="3" />
+      <line x1="12" y1="21" x2="12" y2="23" />
+      <line x1="4.22" y1="4.22" x2="5.64" y2="5.64" />
+      <line x1="18.36" y1="18.36" x2="19.78" y2="19.78" />
+      <line x1="1" y1="12" x2="3" y2="12" />
+      <line x1="21" y1="12" x2="23" y2="12" />
+      <line x1="4.22" y1="19.78" x2="5.64" y2="18.36" />
+      <line x1="18.36" y1="5.64" x2="19.78" y2="4.22" />
+    </svg>
+  ),
+  Moon: ({ className = 'w-[18px] h-[18px]' }: { className?: string }) => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className={className}>
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  ),
+  Globe: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="2" y1="12" x2="22" y2="12" />
+      <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+    </svg>
+  ),
+  Help: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <circle cx="12" cy="12" r="10" />
+      <path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  ),
+  FileText: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <polyline points="14 2 14 8 20 8" />
+      <line x1="16" y1="13" x2="8" y2="13" />
+      <line x1="16" y1="17" x2="8" y2="17" />
+      <line x1="10" y1="9" x2="8" y2="9" />
+    </svg>
+  ),
+  Info: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <circle cx="12" cy="12" r="10" />
+      <line x1="12" y1="16" x2="12" y2="12" />
+      <line x1="12" y1="8" x2="12.01" y2="8" />
+    </svg>
+  ),
+  Logout: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+      <polyline points="16 17 21 12 16 7" />
+      <line x1="21" y1="12" x2="9" y2="12" />
+    </svg>
+  ),
+  Chevron: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="w-4 h-4 text-zinc-400 dark:text-zinc-600 shrink-0">
+      <polyline points="15 18 9 12 15 6" />
+    </svg>
+  ),
+  TerminalFlask: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M9 3h6" />
+      <path d="M10 3v6.5L5.2 18a2 2 0 0 0 1.7 3h10.2a2 2 0 0 0 1.7-3L14 9.5V3" />
+      <path d="M8.5 14h7" />
+    </svg>
+  ),
+  CinematicSpark: () => (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" className="w-[18px] h-[18px]">
+      <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+      <path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z" />
+    </svg>
+  ),
+};
+
+type IconTone = 'default' | 'emerald' | 'rose';
+
+interface SettingRowProps {
+  icon: React.ReactNode;
+  iconTone?: IconTone;
+  title: string;
+  titleTone?: 'default' | 'rose';
+  subtitle?: string;
+  valueLabel?: string;
+  trailingBadge?: React.ReactNode;
+  isToggle?: boolean;
+  toggleState?: boolean;
+  onToggle?: () => void;
+  onClick?: () => void;
+  disabled?: boolean;
+  hideChevron?: boolean;
 }
 
-export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack }) => {
+export interface SettingsScreenProps {
+  onBack?: () => void;
+  onEditProfile?: () => void;
+}
+
+const ICON_BADGE_CLASSES: Record<IconTone, string> = {
+  default:
+    'bg-[#F4F4F8] border border-zinc-200/70 text-[#9333EA] dark:bg-white/[0.06] dark:border-white/[0.07] dark:text-[#E879F9]',
+  emerald:
+    'bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:bg-emerald-500/12 dark:border-emerald-500/20 dark:text-emerald-400',
+  rose:
+    'bg-rose-500/10 border border-rose-500/20 text-rose-500 dark:bg-rose-500/12 dark:border-rose-500/20 dark:text-rose-400',
+};
+
+export const SettingsScreen: React.FC<SettingsScreenProps> = ({ onBack, onEditProfile }) => {
   const {
     currentUser,
-    users,
-    switchUser,
-    updateProfile,
+    session: evaSession,
     logout,
+    isLoggingOut,
     showToast,
-    setIsAuthModalOpen,
-    setIsSupabaseModalOpen,
+    theme,
+    setTheme,
+    toggleTheme,
+    openDevLab,
+    goBack,
+    updateOnlineStatusPreference,
+    updatePrivateAccountPreference,
   } = useEva();
+  const { session: authSession } = useAuth();
 
-  if (!currentUser) return null;
+  // STRICT ACCOUNT GATE: inspects all user & session fields
+  const activeSessionEmail = authSession?.user?.email || evaSession?.user?.email || currentUser?.email;
+  const isDevAccount = checkIsDevAccount(currentUser, authSession || evaSession);
+  const normalizedRole = String(currentUser?.role || '').trim().toLowerCase();
+  const isFounderOrAdmin =
+    isDevAccount ||
+    isFounderAccount(currentUser ? { ...currentUser, email: activeSessionEmail } : null) ||
+    normalizedRole === 'founder' ||
+    normalizedRole === 'admin' ||
+    Boolean((currentUser as any)?.is_admin);
 
-  // Settings State Toggles
-  const [allowDms, setAllowDms] = useState<boolean>(true);
-  const [notifLikes, setNotifLikes] = useState<boolean>(true);
-  const [notifComments, setNotifComments] = useState<boolean>(true);
-  const [dataSaver, setDataSaver] = useState<boolean>(false);
-  const [dmPermission, setDmPermission] = useState<'everyone' | 'followers' | 'none'>('everyone');
+  const [isTogglingPrivacy, setIsTogglingPrivacy] = useState(false);
+  const [isEditProfileOpen, setIsEditProfileOpen] = useState(false);
+  const [isNotificationsSettingsOpen, setIsNotificationsSettingsOpen] = useState(false);
+  const [isSecurityOpen, setIsSecurityOpen] = useState(false);
+  const [isTermsOpen, setIsTermsOpen] = useState(false);
+  const [isAboutOpen, setIsAboutOpen] = useState(false);
 
-  // Edit Profile Form State
-  const [usernameInput, setUsernameInput] = useState(currentUser?.username || '');
-  const [bioInput, setBioInput] = useState(currentUser?.bio || '');
-  const [avatarInput, setAvatarInput] = useState(currentUser?.avatar || '');
-  const [isEditingProfile, setIsEditingProfile] = useState(false);
-
-  // Modals & Confirmation dialogs
-  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
-  const [showRulesModal, setShowRulesModal] = useState(false);
-  const [showBlockedModal, setShowBlockedModal] = useState(false);
-
-  // Cache calculation helper
-  const calculateCacheSize = (): string => {
-    try {
-      let totalBytes = 0;
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key) {
-          totalBytes += (localStorage.getItem(key) || '').length * 2;
-        }
+  const navigate = (target: number | string) => {
+    if (target === -1) {
+      if (onBack) {
+        onBack();
+      } else {
+        goBack();
       }
-      const sizeMb = (totalBytes / (1024 * 1024)).toFixed(2);
-      return `${sizeMb} MB`;
-    } catch {
-      return '1.8 MB';
+    } else if (target === '/edit-profile') {
+      if (onEditProfile) {
+        onEditProfile();
+      } else {
+        setIsEditProfileOpen(true);
+      }
+    } else if (target === '/settings/notifications') {
+      setIsNotificationsSettingsOpen(true);
+    } else if (target === '/settings/security') {
+      setIsSecurityOpen(true);
+    } else if (target === '/settings/terms') {
+      setIsTermsOpen(true);
+    } else if (target === '/settings/about') {
+      setIsAboutOpen(true);
     }
   };
 
-  const [cacheSize, setCacheSize] = useState<string>(calculateCacheSize());
-
-  const handleSaveProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!usernameInput.trim()) {
-      showToast('يرجى إدخال اسم المستخدم', undefined, 'warning');
-      return;
+  const handleSelectTheme = (nextTheme: 'dark' | 'light') => {
+    if (theme === nextTheme) return;
+    if (setTheme) {
+      setTheme(nextTheme);
+    } else {
+      toggleTheme();
     }
-
-    await updateProfile({
-      username: usernameInput.trim(),
-      bio: bioInput.trim(),
-      avatar: avatarInput.trim() || currentUser.avatar,
-    });
-
-    setIsEditingProfile(false);
   };
 
-  const handleClearCache = () => {
-    const prevSize = cacheSize;
+  const handleLogout = async () => {
+    if (isLoggingOut) return;
     try {
-      localStorage.removeItem('eva_posts_cache');
-      localStorage.removeItem('eva_reels_cache');
-      localStorage.removeItem('eva_chat_cache');
-    } catch {}
-    setCacheSize('0.05 MB');
-    showToast('تم مسح الذاكرة المؤقتة!', `تم تفريغ ${prevSize} وتحديث أداء التطبيق`, 'success');
+      await logout();
+      showToast('تم تسجيل الخروج بنجاح', undefined, 'info');
+    } catch {
+      showToast('حدث خطأ أثناء تسجيل الخروج، يرجى المحاولة مجدداً', undefined, 'error');
+    }
   };
 
-  const handleConfirmLogout = () => {
-    setShowLogoutConfirm(false);
-    logout();
-    setIsAuthModalOpen(true);
-  };
+  if (isNotificationsSettingsOpen) {
+    return <NotificationSettings onBack={() => setIsNotificationsSettingsOpen(false)} />;
+  }
 
-  return (
-    <div className="w-full pb-28 pt-2 space-y-5 select-none animate-in fade-in duration-200">
-      {/* Top Sticky Header */}
-      <header className="sticky top-16 z-20 glass-card rounded-2xl p-3.5 border border-violet-500/25 bg-[#0C0A19]/95 backdrop-blur-2xl flex items-center justify-between gap-3 shadow-lg">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={onBack}
-            className="p-2 rounded-xl bg-[#14112B] text-violet-300 hover:text-white border border-violet-500/30 hover:border-pink-500/50 transition-all active:scale-95 flex items-center justify-center shrink-0"
-            title="العودة للملف الشخصي"
+  const displayName = String(
+    currentUser?.full_name || currentUser?.name || currentUser?.username || 'حسابك'
+  ).trim();
+  const cleanHandle = String(currentUser?.username || currentUser?.handle || '')
+    .replace(/^@+/, '')
+    .trim();
+  const avatarSrc = getAvatarOrDefault(
+    currentUser?.avatar || (currentUser as any)?.avatar_url,
+    displayName,
+    currentUser?.id
+  );
+
+  // Reusable ultra-clean dual-theme row component
+  const SettingRow: React.FC<SettingRowProps> = ({
+    icon,
+    iconTone = 'default',
+    title,
+    titleTone = 'default',
+    subtitle,
+    valueLabel,
+    trailingBadge,
+    isToggle,
+    toggleState,
+    onToggle,
+    onClick,
+    disabled,
+    hideChevron,
+  }) => (
+    <div
+      onClick={disabled ? undefined : isToggle ? onToggle : onClick}
+      className={`px-4 py-3.5 flex items-center justify-between gap-3 active:bg-zinc-100/80 dark:active:bg-white/[0.04] transition-colors cursor-pointer select-none ${
+        disabled ? 'opacity-55 pointer-events-none' : ''
+      }`}
+    >
+      {/* Right (Translucent Glass Icon Badge + 2-Line Stack) */}
+      <div className="flex items-center gap-3.5 min-w-0">
+        <div
+          className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 transition-colors ${ICON_BADGE_CLASSES[iconTone]}`}
+        >
+          {icon}
+        </div>
+        <div className="flex flex-col text-right min-w-0">
+          <span
+            className={`text-[14.5px] font-semibold leading-snug truncate ${
+              titleTone === 'rose'
+                ? 'text-rose-600 dark:text-rose-400'
+                : 'text-[#09090B] dark:text-zinc-100'
+            }`}
           >
-            <ArrowRight className="w-5 h-5" />
-          </button>
-
-          <div>
-            <h2 className="text-sm font-bold text-white flex items-center gap-2">
-              <span>إعدادات حساب إيفا</span>
-              <Sparkles className="w-4 h-4 text-pink-400" />
-            </h2>
-            <p className="text-[10px] text-slate-400">إدارة الخصوصية، التفضيلات، والأداء</p>
-          </div>
-        </div>
-
-        <span className="text-[9px] font-mono font-bold px-2.5 py-1 rounded-full bg-violet-950/80 text-violet-300 border border-violet-500/30">
-          EVA v1.2.0
-        </span>
-      </header>
-
-      {/* Section 1: الحساب والملف الشخصي (Account) */}
-      <div className="glass-card rounded-2xl p-4 border border-violet-500/20 space-y-4 bg-[#0D0B1C]">
-        <div className="flex items-center justify-between pb-2 border-b border-violet-500/15">
-          <h3 className="text-xs font-bold text-white flex items-center gap-2">
-            <User className="w-4 h-4 text-pink-400" />
-            <span>الحساب والملف الشخصي</span>
-          </h3>
-
-          <button
-            type="button"
-            onClick={() => setIsEditingProfile((prev) => !prev)}
-            className="text-xs font-semibold text-violet-300 hover:text-pink-300 flex items-center gap-1.5 bg-violet-950/60 px-3 py-1 rounded-xl border border-violet-500/20"
-          >
-            <Edit3 className="w-3.5 h-3.5" />
-            <span>{isEditingProfile ? 'إغلاق التعديل' : 'تعديل الملف'}</span>
-          </button>
-        </div>
-
-        {/* User Card Info */}
-        <div className="flex items-center gap-3">
-          <UserAvatar
-            name={currentUser.username}
-            avatarUrl={currentUser.avatar}
-            size="md"
-            level={currentUser.level}
-            isVerified={currentUser.isVerified}
-            isVip={currentUser.isVip}
-          />
-
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2">
-              <h4 className="text-xs font-bold text-white truncate">{currentUser.username}</h4>
-              <span className="text-[9px] font-mono font-bold text-violet-300 bg-violet-950/80 border border-violet-500/30 px-2 py-0.5 rounded-full">
-                LV{currentUser.level}
-              </span>
-            </div>
-            <p className="text-[11px] text-slate-400 font-mono mt-0.5">{currentUser.handle}</p>
-            <p className="text-[11px] text-slate-300 mt-1 line-clamp-1">{currentUser.bio || 'لا توجد نبذة تعريفية بعد'}</p>
-          </div>
-        </div>
-
-        {/* Inline Edit Profile Form */}
-        {isEditingProfile && (
-          <form onSubmit={handleSaveProfile} className="mt-3 p-3.5 rounded-2xl bg-[#121026] border border-violet-500/30 space-y-3 animate-in fade-in duration-150">
-            <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">اسم المستخدم:</label>
-              <input
-                type="text"
-                value={usernameInput}
-                onChange={(e) => setUsernameInput(e.target.value)}
-                className="w-full bg-[#181432] border border-violet-500/30 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-pink-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">النبذة التعريفية (Bio):</label>
-              <textarea
-                value={bioInput}
-                onChange={(e) => setBioInput(e.target.value)}
-                rows={2}
-                className="w-full bg-[#181432] border border-violet-500/30 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-pink-500 resize-none"
-              />
-            </div>
-
-            <div>
-              <label className="block text-[11px] font-bold text-slate-300 mb-1">رابط صورة الملف الشخصي (Avatar URL):</label>
-              <input
-                type="text"
-                value={avatarInput}
-                onChange={(e) => setAvatarInput(e.target.value)}
-                placeholder="https://..."
-                className="w-full bg-[#181432] border border-violet-500/30 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-pink-500 font-mono text-[11px]"
-              />
-            </div>
-
-            <div className="flex justify-end gap-2 pt-1">
-              <button
-                type="button"
-                onClick={() => setIsEditingProfile(false)}
-                className="px-3 py-1.5 rounded-xl text-xs text-slate-400 hover:text-white"
-              >
-                إلغاء
-              </button>
-              <button
-                type="submit"
-                className="px-4 py-1.5 rounded-xl text-xs font-bold gradient-neon text-white shadow-md flex items-center gap-1.5"
-              >
-                <Check className="w-3.5 h-3.5" />
-                <span>حفظ التغيرات</span>
-              </button>
-            </div>
-          </form>
-        )}
-      </div>
-
-      {/* Section 2: الإشعارات والتفضيلات (Preferences & Toggles) */}
-      <div className="glass-card rounded-2xl p-4 border border-violet-500/20 space-y-3.5 bg-[#0D0B1C]">
-        <h3 className="text-xs font-bold text-white pb-2 border-b border-violet-500/15 flex items-center gap-2">
-          <Bell className="w-4 h-4 text-blue-400" />
-          <span>الإشعارات والتفضيلات</span>
-        </h3>
-
-        {/* Toggles List */}
-        <div className="space-y-3 divide-y divide-violet-500/10">
-          {/* Direct Messages Notifs */}
-          <div className="flex items-center justify-between pt-1">
-            <div className="flex items-center gap-2.5">
-              <MessageSquare className="w-4 h-4 text-violet-400 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-white">إشعارات الرسائل المباشرة</div>
-                <div className="text-[10px] text-slate-400">تنبيه فوري عند استلام رسائل خاصة من الأعضاء</div>
-              </div>
-            </div>
-
-            {/* Neon Toggle */}
-            <button
-              type="button"
-              onClick={() => setAllowDms((prev) => !prev)}
-              className={`w-11 h-6 rounded-full p-1 transition-colors duration-200 shrink-0 ${
-                allowDms ? 'bg-gradient-to-r from-violet-600 to-pink-600 shadow-[0_0_12px_rgba(236,72,153,0.5)]' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform duration-200 shadow-md ${
-                  allowDms ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Likes Notifs */}
-          <div className="flex items-center justify-between pt-3">
-            <div className="flex items-center gap-2.5">
-              <Heart className="w-4 h-4 text-rose-400 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-white">إشعارات الإعجابات والتفاعلات</div>
-                <div className="text-[10px] text-slate-400">تنبيه عند إعجاب الأعضاء بمنشوراتك أو الريلز</div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setNotifLikes((prev) => !prev)}
-              className={`w-11 h-6 rounded-full p-1 transition-colors duration-200 shrink-0 ${
-                notifLikes ? 'bg-gradient-to-r from-violet-600 to-pink-600 shadow-[0_0_12px_rgba(236,72,153,0.5)]' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform duration-200 shadow-md ${
-                  notifLikes ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Comments Notifs */}
-          <div className="flex items-center justify-between pt-3">
-            <div className="flex items-center gap-2.5">
-              <MessageSquare className="w-4 h-4 text-emerald-400 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-white">إشعارات التعليقات والردود</div>
-                <div className="text-[10px] text-slate-400">إشعارك عند إضافة تعليق جديد على محتواك</div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setNotifComments((prev) => !prev)}
-              className={`w-11 h-6 rounded-full p-1 transition-colors duration-200 shrink-0 ${
-                notifComments ? 'bg-gradient-to-r from-violet-600 to-pink-600 shadow-[0_0_12px_rgba(236,72,153,0.5)]' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform duration-200 shadow-md ${
-                  notifComments ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
-
-          {/* Data Saver Mode */}
-          <div className="flex items-center justify-between pt-3">
-            <div className="flex items-center gap-2.5">
-              <Wifi className="w-4 h-4 text-amber-400 shrink-0" />
-              <div>
-                <div className="text-xs font-bold text-white">خيار توفير البيانات (Data Saver)</div>
-                <div className="text-[10px] text-slate-400">تقليل استهلاك الإنترنت للريلز والصور عالية الدقة</div>
-              </div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setDataSaver((prev) => !prev)}
-              className={`w-11 h-6 rounded-full p-1 transition-colors duration-200 shrink-0 ${
-                dataSaver ? 'bg-gradient-to-r from-amber-500 to-pink-600 shadow-[0_0_12px_rgba(245,158,11,0.5)]' : 'bg-slate-800'
-              }`}
-            >
-              <div
-                className={`w-4 h-4 rounded-full bg-white transition-transform duration-200 shadow-md ${
-                  dataSaver ? 'translate-x-5' : 'translate-x-0'
-                }`}
-              />
-            </button>
-          </div>
+            {title}
+          </span>
+          {subtitle && (
+            <span className="text-[12px] text-zinc-500 mt-0.5 leading-snug line-clamp-1">
+              {subtitle}
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Section 3: الخصوصية والأمان (Privacy & Security) */}
-      <div className="glass-card rounded-2xl p-4 border border-violet-500/20 space-y-3.5 bg-[#0D0B1C]">
-        <h3 className="text-xs font-bold text-white pb-2 border-b border-violet-500/15 flex items-center gap-2">
-          <Lock className="w-4 h-4 text-purple-400" />
-          <span>الخصوصية والأمان</span>
-        </h3>
-
-        <div className="space-y-3">
-          {/* DM Permissions Selection */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
-            <div>
-              <div className="text-xs font-bold text-white">من يمكنه إرسال رسائل خاصة لك:</div>
-              <div className="text-[10px] text-slate-400">التحكم في المراسلات المباشرة الواردة</div>
-            </div>
-
-            <select
-              value={dmPermission}
-              onChange={(e) => setDmPermission(e.target.value as any)}
-              className="bg-[#161330] border border-violet-500/30 rounded-xl px-3 py-1.5 text-xs text-violet-200 focus:outline-none"
-            >
-              <option value="everyone">الجميع في المنصة</option>
-              <option value="followers">المتابعون فقط</option>
-              <option value="none">لا أحد (إغلاق الرسائل)</option>
-            </select>
-          </div>
-
-          {/* Blocked Accounts Option */}
-          <div className="pt-2 border-t border-violet-500/10 flex items-center justify-between">
-            <div>
-              <div className="text-xs font-bold text-white">الحسابات المحظورة</div>
-              <div className="text-[10px] text-slate-400">إدارة القائمة السوداء والمستخدمين المكتومين</div>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowBlockedModal(true)}
-              className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#15122C] text-slate-300 hover:text-white border border-violet-500/20"
-            >
-              عرض القائمة
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Section 4: النظام والأداء (App & Performance) */}
-      <div className="glass-card rounded-2xl p-4 border border-violet-500/20 space-y-3.5 bg-[#0D0B1C]">
-        <h3 className="text-xs font-bold text-white pb-2 border-b border-violet-500/15 flex items-center gap-2">
-          <HardDrive className="w-4 h-4 text-cyan-400" />
-          <span>النظام والأداء</span>
-        </h3>
-
-        <div className="flex items-center justify-between">
-          <div>
-            <div className="text-xs font-bold text-white flex items-center gap-2">
-              <span>مسح الذاكرة المؤقتة (Clear Cache)</span>
-              <span className="px-2 py-0.2 rounded-full text-[9px] font-mono font-bold bg-cyan-950 text-cyan-300 border border-cyan-500/30">
-                {cacheSize}
-              </span>
-            </div>
-            <div className="text-[10px] text-slate-400 mt-0.5">حذف الصور والبيانات المؤقتة لتسريع واستقرار التطبيق</div>
-          </div>
-
-          <button
-            type="button"
-            onClick={handleClearCache}
-            className="px-3.5 py-2 rounded-xl text-xs font-bold bg-violet-950/80 text-violet-200 hover:text-white border border-violet-500/30 hover:border-pink-500/50 transition-all flex items-center gap-1.5 shrink-0"
-          >
-            <Trash2 className="w-3.5 h-3.5 text-pink-400" />
-            <span>مسح الذاكرة</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Section 6: المزود والبيانات السحابية */}
-      <div className="glass-card rounded-2xl p-4 border border-violet-500/20 space-y-3 bg-[#0D0B1C]">
-        <h3 className="text-xs font-bold text-white pb-2 border-b border-violet-500/15 flex items-center gap-2">
-          <Database className="w-4 h-4 text-blue-400" />
-          <span>المزود والبيانات السحابية</span>
-        </h3>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => setIsSupabaseModalOpen(true)}
-            className="p-3 rounded-xl bg-[#14112B] border border-violet-500/15 hover:border-violet-500/35 text-start flex items-center gap-2.5 transition-colors"
-          >
-            <Database className="w-4 h-4 text-blue-400 shrink-0" />
-            <div>
-              <div className="text-xs font-bold text-white">إعدادات قاعدة بيانات Supabase</div>
-              <div className="text-[10px] text-slate-400">ربط وتخصيص السحابة مباشرة</div>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setIsAuthModalOpen(true)}
-            className="p-3 rounded-xl bg-[#14112B] border border-violet-500/15 hover:border-violet-500/35 text-start flex items-center gap-2.5 transition-colors"
-          >
-            <UserCheck className="w-4 h-4 text-pink-400 shrink-0" />
-            <div>
-              <div className="text-xs font-bold text-white">تسجيل دخول / حساب جديد</div>
-              <div className="text-[10px] text-slate-400">إنشاء حساب أو تسجيل الدخول</div>
-            </div>
-          </button>
-        </div>
-      </div>
-
-      {/* Prominent Red Log Out Button */}
-      <div className="pt-2">
+      {/* Left (Minimalist Spring Switch OR Value/Badge + Chevron) */}
+      {isToggle ? (
         <button
           type="button"
-          onClick={() => setShowLogoutConfirm(true)}
-          className="w-full py-3.5 rounded-2xl font-bold text-xs bg-gradient-to-r from-rose-950/80 via-rose-900/60 to-rose-950/80 text-rose-300 hover:text-white border border-rose-500/40 hover:border-rose-500 shadow-lg shadow-rose-950/50 transition-all active:scale-[0.99] flex items-center justify-center gap-2"
+          dir="ltr"
+          role="switch"
+          aria-checked={Boolean(toggleState)}
+          aria-label={title}
+          onClick={(e) => {
+            e.stopPropagation();
+            onToggle?.();
+          }}
+          className={`w-[46px] h-[26px] rounded-full p-[3px] flex items-center transition-all duration-300 ease-out cursor-pointer shrink-0 focus:outline-none ${
+            toggleState
+              ? 'bg-gradient-to-r from-[#7C3AED] via-[#C026D3] to-[#F472B6] shadow-[0_0_12px_rgba(192,38,211,0.38)]'
+              : 'bg-zinc-300 dark:bg-white/[0.12]'
+          }`}
         >
-          <LogOut className="w-4 h-4 stroke-[2.5]" />
-          <span>تسجيل الخروج من الحساب</span>
+          <span
+            className={`pointer-events-none block w-5 h-5 rounded-full bg-white shadow-sm transition-transform duration-300 ease-[cubic-bezier(0.34,1.56,0.64,1)] ${
+              toggleState ? 'translate-x-[20px]' : 'translate-x-0'
+            }`}
+          />
         </button>
-      </div>
-
-      {/* Confirmation Modal for Log Out */}
-      {showLogoutConfirm && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="w-full max-w-sm glass-card rounded-3xl p-5 border border-rose-500/40 bg-[#0E0B1A] shadow-2xl space-y-4 text-center">
-            <div className="w-12 h-12 rounded-2xl bg-rose-950/60 border border-rose-500/40 text-rose-400 flex items-center justify-center mx-auto shadow-inner">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-
-            <div>
-              <h3 className="text-sm font-bold text-white">تسجيل الخروج</h3>
-              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-                هل أنت متأكد من رغبتك في تسجيل الخروج من حساب <span className="text-pink-300 font-bold">{currentUser?.username || ''}</span>؟
-              </p>
-            </div>
-
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowLogoutConfirm(false)}
-                className="flex-1 py-2.5 rounded-2xl text-xs font-bold bg-[#14112B] text-slate-300 hover:text-white border border-violet-500/20"
-              >
-                إلغاء
-              </button>
-
-              <button
-                type="button"
-                onClick={handleConfirmLogout}
-                className="flex-1 py-2.5 rounded-2xl text-xs font-bold bg-rose-600 hover:bg-rose-500 text-white shadow-md shadow-rose-600/30 transition-all"
-              >
-                نعم، تسجيل الخروج
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Rules Modal */}
-      {showRulesModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="w-full max-w-md glass-card rounded-3xl p-5 border border-violet-500/30 bg-[#0C0A1A] shadow-2xl space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-violet-500/20">
-              <h3 className="text-xs font-bold text-white flex items-center gap-2">
-                <Shield className="w-4 h-4 text-pink-400" />
-                <span>قوانين وشروط مجتمع EVA Social</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowRulesModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="text-xs text-slate-300 space-y-2.5 leading-relaxed max-h-72 overflow-y-auto pr-1">
-              <p>1. الاحترام المتبادل بين جميع أعضاء المجتمع والابتعاد عن الكراهية أو التنمر.</p>
-              <p>2. عدم نشر أي محتوى إباحي أو مخالف للأنظمة والقوانين.</p>
-              <p>3. يمنع منعا باتا الرسائل العشوائية (Spam) أو الإعلانات غير المصرح بها.</p>
-              <p>4. نحرص على حماية الخصوصية ومنع مشاركة البيانات الشخصية للأخرين.</p>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowRulesModal(false)}
-              className="w-full py-2 rounded-xl text-xs font-bold gradient-neon text-white mt-2"
-            >
-              فهمت وأوافق على القوانين
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Blocked Accounts Modal */}
-      {showBlockedModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-in fade-in duration-150">
-          <div className="w-full max-w-sm glass-card rounded-3xl p-5 border border-violet-500/30 bg-[#0C0A1A] shadow-2xl space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-violet-500/20">
-              <h3 className="text-xs font-bold text-white flex items-center gap-2">
-                <Lock className="w-4 h-4 text-pink-400" />
-                <span>الحسابات المحظورة</span>
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowBlockedModal(false)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <div className="py-8 text-center text-xs text-slate-400">
-              لا توجد حسابات محظورة حالياً في قائمتك.
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setShowBlockedModal(false)}
-              className="w-full py-2 rounded-xl text-xs font-bold bg-[#15122C] text-slate-200"
-            >
-              إغلاق
-            </button>
-          </div>
+      ) : (
+        <div className="flex items-center gap-2 shrink-0">
+          {trailingBadge}
+          {valueLabel && (
+            <span className="text-[12px] text-zinc-500 dark:text-zinc-400 font-medium">
+              {valueLabel}
+            </span>
+          )}
+          {!hideChevron && <Icons.Chevron />}
         </div>
       )}
     </div>
   );
+
+  return (
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-50 w-full h-[100dvh] bg-[#F6F6F9] dark:bg-[#000000] text-[#09090B] dark:text-white overflow-y-auto scroll-container transition-colors duration-200 bisho-push-enter"
+    >
+      <div className="max-w-xl mx-auto w-full">
+        {/* 1. Minimal Frosted Sticky Header */}
+        <header className="sticky top-0 z-20 h-14 px-4 backdrop-blur-xl bg-white/90 dark:bg-[#000000]/85 border-b border-zinc-200/80 dark:border-white/[0.06] flex items-center justify-between transition-colors">
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            aria-label="رجوع"
+            className="w-9 h-9 rounded-full bg-[#F4F4F8] dark:bg-white/[0.06] text-[#09090B] dark:text-white flex items-center justify-center active:scale-90 transition-all cursor-pointer hover:bg-zinc-200/70 dark:hover:bg-white/[0.1]"
+          >
+            <Icons.Back />
+          </button>
+
+          <h1 className="text-[16px] font-bold text-[#09090B] dark:text-white tracking-tight">
+            الإعدادات
+          </h1>
+
+          <div className="w-9" aria-hidden="true" />
+        </header>
+
+        {/* 2. Flagship Account Identity Card (Opens Edit Profile) */}
+        <div className="mx-4 mt-4">
+          <button
+            type="button"
+            onClick={() => navigate('/edit-profile')}
+            className="w-full p-4 rounded-[24px] bg-white border border-zinc-200/90 shadow-xs dark:shadow-none dark:bg-gradient-to-l dark:from-[#7C3AED]/14 dark:via-[#0C0C12] dark:to-[#0C0C12] dark:border-white/[0.08] flex items-center gap-3.5 text-right active:scale-[0.985] transition-all cursor-pointer"
+          >
+            {/* Right: Circular User Avatar */}
+            <img
+              src={avatarSrc}
+              alt={displayName}
+              referrerPolicy="no-referrer"
+              onError={(e) => {
+                if (e.currentTarget.src !== DEFAULT_USER_AVATAR_SVG) {
+                  e.currentTarget.src = DEFAULT_USER_AVATAR_SVG;
+                }
+              }}
+              className="w-14 h-14 rounded-full object-cover ring-2 ring-fuchsia-500/35 shrink-0"
+            />
+
+            {/* Center: Display Name + @username + LevelBadge + Caption */}
+            <div className="min-w-0 flex-1 flex flex-col items-start">
+              <div className="w-full flex items-center gap-2 min-w-0">
+                <span className="text-[16px] font-bold text-[#09090B] dark:text-white truncate leading-snug">
+                  {displayName}
+                </span>
+                <LevelBadge
+                  user={{
+                    ...currentUser,
+                    email: authSession?.user?.email || evaSession?.user?.email || currentUser?.email,
+                  }}
+                  level={currentUser?.level}
+                  points={currentUser?.points}
+                  xp={currentUser?.xp}
+                  size="sm"
+                />
+              </div>
+
+              {cleanHandle && (
+                <span
+                  dir="ltr"
+                  className="text-[12.5px] text-zinc-500 dark:text-zinc-400 truncate max-w-full leading-snug mt-0.5"
+                >
+                  @{cleanHandle}
+                </span>
+              )}
+
+              <span className="text-[11.5px] font-medium text-[#9333EA] dark:text-[#E879F9]/90 mt-1 leading-snug">
+                تعديل الملف الشخصي والنبذة
+              </span>
+            </div>
+
+            {/* Left: Subtle Edit/Chevron Pill */}
+            <div className="w-8 h-8 rounded-full bg-zinc-100 dark:bg-white/[0.06] flex items-center justify-center text-zinc-500 dark:text-zinc-400 shrink-0">
+              <Icons.EditPencil />
+            </div>
+          </button>
+        </div>
+
+        {/* 3. Refined Grouped Sections */}
+        <main className="mx-4 mt-5 space-y-5 pb-28">
+          {/* Group 1: الحساب والخصوصية */}
+          <div>
+            <h2 className="px-2 mb-2 text-[12.5px] font-semibold text-zinc-500">
+              الحساب والخصوصية
+            </h2>
+            <section className="rounded-[22px] bg-white dark:bg-[#0B0B0F] border border-zinc-200/80 dark:border-white/[0.07] shadow-xs dark:shadow-none divide-y divide-zinc-200/70 dark:divide-white/[0.05] overflow-hidden transition-colors">
+              <SettingRow
+                icon={<Icons.ShieldLock />}
+                iconTone="emerald"
+                title="الأمان"
+                subtitle="البريد، كلمة المرور، وحماية ملكية الحساب"
+                trailingBadge={
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <span>موثّق</span>
+                  </span>
+                }
+                onClick={() => navigate('/settings/security')}
+              />
+              <SettingRow
+                icon={<Icons.Lock />}
+                title="حساب خاص"
+                subtitle={
+                  currentUser?.is_private
+                    ? 'فقط المتابعون المقبولون يرون منشوراتك ومقاطع Bishot وقصصك'
+                    : 'إخفاء المنشورات ومقاطع Bishot والقصص عن غير المتابعين'
+                }
+                isToggle
+                disabled={isTogglingPrivacy}
+                toggleState={Boolean(currentUser?.is_private)}
+                onToggle={async () => {
+                  if (isTogglingPrivacy) return;
+                  setIsTogglingPrivacy(true);
+                  try {
+                    await updatePrivateAccountPreference(!Boolean(currentUser?.is_private));
+                  } finally {
+                    setIsTogglingPrivacy(false);
+                  }
+                }}
+              />
+              <SettingRow
+                icon={<Icons.Activity />}
+                title="حالة النشاط"
+                subtitle={
+                  currentUser?.show_online_status !== false
+                    ? 'عرض متصل الآن وموعد آخر ظهور'
+                    : 'إخفاء حالة النشاط تماماً'
+                }
+                isToggle
+                toggleState={currentUser?.show_online_status !== false}
+                onToggle={() => {
+                  const currentVal = currentUser?.show_online_status !== false;
+                  void updateOnlineStatusPreference(!currentVal);
+                }}
+              />
+            </section>
+          </div>
+
+          {/* Group 2: المظهر والتفضيلات */}
+          <div>
+            <h2 className="px-2 mb-2 text-[12.5px] font-semibold text-zinc-500">
+              المظهر والتفضيلات
+            </h2>
+            <section className="rounded-[22px] bg-white dark:bg-[#0B0B0F] border border-zinc-200/80 dark:border-white/[0.07] shadow-xs dark:shadow-none divide-y divide-zinc-200/70 dark:divide-white/[0.05] overflow-hidden transition-colors">
+              {/* Modern Visual Theme Switcher Row */}
+              <div className="px-4 py-3.5 flex items-center justify-between gap-3 select-none">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div
+                    className={`w-9 h-9 rounded-[12px] flex items-center justify-center shrink-0 transition-colors ${ICON_BADGE_CLASSES.default}`}
+                  >
+                    {theme === 'dark' ? <Icons.Moon /> : <Icons.Sun />}
+                  </div>
+                  <div className="flex flex-col text-right min-w-0">
+                    <span className="text-[14.5px] font-semibold text-[#09090B] dark:text-zinc-100 leading-snug">
+                      المظهر
+                    </span>
+                    <span className="text-[12px] text-zinc-500 mt-0.5 leading-snug truncate">
+                      {theme === 'dark' ? 'الوضع الداكن مفعّل' : 'الوضع المشرق مفعّل'}
+                    </span>
+                  </div>
+                </div>
+
+                {/* Compact Segmented Control (داكن / مشرق) */}
+                <div
+                  role="radiogroup"
+                  aria-label="اختيار المظهر"
+                  className="p-1 rounded-full bg-[#F4F4F8] dark:bg-white/[0.06] border border-zinc-200/80 dark:border-white/[0.07] flex items-center gap-1 shrink-0"
+                >
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={theme === 'dark'}
+                    onClick={() => handleSelectTheme('dark')}
+                    className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold flex items-center gap-1 transition-all duration-200 cursor-pointer active:scale-95 ${
+                      theme === 'dark'
+                        ? 'bg-gradient-to-r from-[#7C3AED] via-[#C026D3] to-[#F472B6] text-white shadow-[0_2px_10px_rgba(192,38,211,0.38)]'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Icons.Moon className="w-3.5 h-3.5" />
+                    <span>داكن</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="radio"
+                    aria-checked={theme === 'light'}
+                    onClick={() => handleSelectTheme('light')}
+                    className={`px-2.5 py-1 rounded-full text-[11.5px] font-semibold flex items-center gap-1 transition-all duration-200 cursor-pointer active:scale-95 ${
+                      theme === 'light'
+                        ? 'bg-gradient-to-r from-[#7C3AED] via-[#C026D3] to-[#F472B6] text-white shadow-[0_2px_10px_rgba(192,38,211,0.35)]'
+                        : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+                    }`}
+                  >
+                    <Icons.Sun className="w-3.5 h-3.5" />
+                    <span>مشرق</span>
+                  </button>
+                </div>
+              </div>
+
+              <SettingRow
+                icon={<Icons.Bell />}
+                title="الإشعارات"
+                subtitle="الرسائل، الإعجابات، والتعليقات"
+                onClick={() => navigate('/settings/notifications')}
+              />
+              <SettingRow
+                icon={<Icons.Globe />}
+                title="اللغة"
+                valueLabel="العربية"
+                onClick={() => {}}
+              />
+            </section>
+          </div>
+
+          {/* Group 3: الدعم والجلسة */}
+          <div>
+            <h2 className="px-2 mb-2 text-[12.5px] font-semibold text-zinc-500">
+              الدعم والجلسة
+            </h2>
+            <section className="rounded-[22px] bg-white dark:bg-[#0B0B0F] border border-zinc-200/80 dark:border-white/[0.07] shadow-xs dark:shadow-none divide-y divide-zinc-200/70 dark:divide-white/[0.05] overflow-hidden transition-colors">
+              <SettingRow
+                icon={<Icons.Help />}
+                title="المساعدة والدعم"
+                subtitle="الأسئلة الشائعة والتواصل مع الدعم"
+                onClick={() => {}}
+              />
+              <SettingRow
+                icon={<Icons.FileText />}
+                title="الشروط والاستخدام"
+                subtitle="قوانين المجتمع، الخصوصية، وحقوق الاستخدام"
+                onClick={() => navigate('/settings/terms')}
+              />
+              <SettingRow
+                icon={<Icons.Info />}
+                title="حول التطبيق"
+                subtitle="تعرف على вιѕнσ، الإصدار، ومزايا المنصة"
+                onClick={() => navigate('/settings/about')}
+              />
+              <SettingRow
+                icon={<Icons.Logout />}
+                iconTone="rose"
+                title={isLoggingOut ? 'جاري تسجيل الخروج...' : 'تسجيل الخروج'}
+                titleTone="rose"
+                subtitle={isLoggingOut ? 'يرجى الانتظار لحظة' : 'إنهاء جلستك الحالية على هذا الجهاز'}
+                onClick={handleLogout}
+                disabled={isLoggingOut}
+                hideChevron
+              />
+            </section>
+          </div>
+
+          {/* Founder / Admin Exclusive Tools (STRICTLY hidden for regular users) */}
+          {isFounderOrAdmin && (
+            <div>
+              <h2 className="px-2 mb-2 text-[12.5px] font-semibold text-zinc-500">
+                أدوات المؤسس والإشراف
+              </h2>
+              <section className="rounded-[22px] bg-white dark:bg-[#0B0B0F] border border-fuchsia-500/25 dark:border-fuchsia-500/20 shadow-xs dark:shadow-none divide-y divide-zinc-200/70 dark:divide-white/[0.05] overflow-hidden transition-colors">
+                <button
+                  type="button"
+                  onClick={triggerWelcomeIntroPreview}
+                  className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-zinc-100/80 dark:active:bg-white/[0.04] transition-colors cursor-pointer select-none text-right"
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div className="w-9 h-9 rounded-[12px] bg-gradient-to-tr from-[#6D28D9] via-[#A855F7] to-[#E879F9] text-white shadow-[0_2px_12px_rgba(168,85,247,0.4)] flex items-center justify-center shrink-0">
+                      <Icons.CinematicSpark />
+                    </div>
+                    <div className="flex flex-col text-right min-w-0">
+                      <span className="text-[14.5px] font-bold text-[#09090B] dark:text-zinc-100 leading-snug truncate">
+                        معاينة شاشة الترحيب السينمائية
+                      </span>
+                      <span className="text-[12px] text-zinc-500 mt-0.5 leading-snug line-clamp-1">
+                        عرض الكوكب والعبارات الخمس وظهور شعار BISHO فوراً
+                      </span>
+                    </div>
+                  </div>
+                  <Icons.Chevron />
+                </button>
+
+                {isDevAccount && (
+                  <button
+                    type="button"
+                    onClick={openDevLab}
+                    className="w-full px-4 py-3.5 flex items-center justify-between gap-3 active:bg-zinc-100/80 dark:active:bg-white/[0.04] transition-colors cursor-pointer select-none text-right"
+                  >
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      <div className="w-9 h-9 rounded-[12px] bg-gradient-to-tr from-[#7C3AED] via-[#C026D3] to-[#F472B6] text-white shadow-[0_2px_10px_rgba(192,38,211,0.35)] flex items-center justify-center shrink-0">
+                        <Icons.TerminalFlask />
+                      </div>
+                      <div className="flex flex-col text-right min-w-0">
+                        <span className="text-[14.5px] font-bold text-[#09090B] dark:text-zinc-100 leading-snug truncate">
+                          مختبر المطور (QA)
+                        </span>
+                        <span className="text-[12px] text-zinc-500 mt-0.5 leading-snug line-clamp-1">
+                          فحص الأنظمة، السينما، النقاط، والذكاء الاصطناعي
+                        </span>
+                      </div>
+                    </div>
+                    <Icons.Chevron />
+                  </button>
+                )}
+              </section>
+            </div>
+          )}
+
+          {/* 4. Minimal Signature Footer */}
+          <footer className="mt-6 mb-4 text-center select-none">
+            <span
+              dir="ltr"
+              className="inline-flex items-baseline gap-1 text-[11.5px] text-zinc-500 dark:text-zinc-600 tracking-wide font-medium"
+            >
+              <span className="font-semibold tracking-[0.12em]">
+                вιѕн
+                <span className="bg-gradient-to-tr from-[#7C3AED] via-[#C026D3] to-[#F472B6] bg-clip-text text-transparent">
+                  σ
+                </span>
+              </span>
+              <span>· v1.0</span>
+            </span>
+          </footer>
+        </main>
+      </div>
+
+      {currentUser && (
+        <EditProfileModal
+          isOpen={isEditProfileOpen}
+          onClose={() => setIsEditProfileOpen(false)}
+          currentUser={currentUser}
+        />
+      )}
+
+      {isSecurityOpen && (
+        <SecurityScreen onBack={() => setIsSecurityOpen(false)} />
+      )}
+
+      {isTermsOpen && (
+        <TermsAndGuidelinesScreen onBack={() => setIsTermsOpen(false)} />
+      )}
+
+      {isAboutOpen && (
+        <AboutAppScreen onBack={() => setIsAboutOpen(false)} />
+      )}
+    </div>
+  );
 };
+
+export const Settings = SettingsScreen;
+export default SettingsScreen;

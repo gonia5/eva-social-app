@@ -12,12 +12,13 @@ import {
 } from 'lucide-react';
 
 export const DiscussionsScreen: React.FC = () => {
-  const { currentUser, updateUserXp, showToast, setIsCreatePostOpen } = useEva();
+  const { currentUser, updateUserXp, showToast, setIsCreatePostOpen, requireAuth } = useEva();
 
   const [pollVoted, setPollVoted] = useState<number | null>(null);
   const [pollCounts, setPollCounts] = useState([45, 82, 31]);
 
   const handleVote = (idx: number) => {
+    if (!requireAuth('سجّل دخولك للمشاركة في استطلاع المجتمع')) return;
     if (pollVoted !== null) return;
     setPollVoted(idx);
     setPollCounts((prev) => {

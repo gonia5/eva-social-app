@@ -1,0 +1,742 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { 
+  Heart, 
+  MessageCircle, 
+  Share2, 
+  Plus,
+  Volume2, 
+  VolumeX, 
+  Play, 
+  Pause,
+  Trash2, 
+  Sparkles,
+  Loader2 
+} from 'lucide-react';
+import { 
+  collection, 
+  doc, 
+  onSnapshot, 
+  updateDoc, 
+  deleteDoc,
+  query,
+  orderBy
+} from 'firebase/firestore';
+import { db } from '../lib/firebase';
+import { UserAvatar } from './UserAvatar';
+import { LevelBadge } from './LevelBadge';
+import CommentsModal from './CommentsModal';
+import { useEva } from '../context/EvaContext';
+
+interface ReelItem {
+  id: string;
+  user_id?: string;
+  author_id?: string;
+  username: string;
+  user_avatar?: string;
+  user_level?: number;
+  video_url: string;
+  caption?: string;
+  likes_count?: number;
+  comments_count?: number;
+  created_at?: any;
+}
+
+// Converts Firestore Timestamp / cached {seconds} object / number / ISO string into milliseconds safely
+const toMillis = (value: any): number => {
+  if (!value) return 0;
+  if (typeof value === 'number') return value;
+  if (typeof value === 'string') {
+    const t = new Date(value).getTime();
+    return Number.isNaN(t) ? 0 : t;
+  }
+  if (typeof value.toMillis === 'function') return value.toMillis();
+  if (typeof value.seconds === 'number') return value.seconds * 1000 + Math.floor((value.nanoseconds || 0) / 1e6);
+  if (typeof value._seconds === 'number') return value._seconds * 1000;
+  if (value instanceof Date) return value.getTime();
+  return 0;
+};
+
+// Cloudinary: ask for H.264 + automatic quality so every phone browser can decode and stream faster.
+// Applies only to Cloudinary video URLs that have no transformation yet. If it fails, the player falls back to the original URL.
+const optimizeVideoUrl = (url: string): string => {
+  if (!url) return url;
+  try {
+    if (url.includes('res.cloudinary.com') && url.includes('/video/upload/')) {
+      const [head, tail] = url.split('/video/upload/');
+      const firstSegment = tail.split('/')[0];
+      const hasTransformation = /^[a-z]{1,3}_[^/]*$/i.test(firstSegment) && !/^v\d+$/.test(firstSegment);
+      if (!hasTransformation) {
+        return `${head}/video/upload/q_auto,vc_h264/${tail}`;
+      }
+    }
+  } catch {}
+  return url;
+};
+
+// Clean publisher name (never show a URL as a username)
+const cleanUsername = (raw?: string): string => {
+  if (!raw || typeof raw !== 'string' || raw.startsWith('http') || raw.includes('supabase')) {
+    return 'مستخدم EVA';
+  }
+  return raw;
+};
+
+export const ReelsScreen: React.FC<{ currentUser?: any; onNavigateProfile?: (id: string) => void }> = ({
+  currentUser: propCurrentUser,
+  onNavigateProfile: propOnNavigateProfile
+}) => {
+  let contextUser: any = null;
+  let contextOpenProfile: ((uid: string) => void) | null = null;
+  let contextSelectedReelId: string | null = null;
+  let contextOpenCreate: (() => void) | null = null;
+  let contextIsFollowing: ((uid: string) => boolean) | null = null;
+  let contextToggleFollow: ((uid: string) => Promise<boolean>) | null = null;
+  let contextShare: ((target: any) => void) | null = null;
+  try {
+    const eva = useEva();
+    contextUser = eva?.currentUser;
+    contextOpenProfile = eva?.openUserProfile;
+    contextSelectedReelId = eva?.selectedReelId;
+    contextOpenCreate = () => eva?.setIsCreateHubOpen?.(true);
+    contextIsFollowing = eva?.isUserFollowing || null;
+    contextToggleFollow = eva?.toggleFollowUser || null;
+    contextShare = eva?.setActiveShareTarget || null;
+  } catch {}
+
+  const currentUser = propCurrentUser || contextUser;
+  const onNavigateProfile = propOnNavigateProfile || contextOpenProfile;
+
+  const [reels, setReels] = useState<ReelItem[]>(() => {
+    try {
+      const cached = localStorage.getItem('eva_persisted_reels');
+      return cached ? JSON.parse(cached) : [];
+    } catch {
+      return [];
+    }
+  });
+
+  // Loading state starts true if no cached reels, but ALWAYS ends (via snapshot, fallback, or safety timeout)
+  const [loading, setLoading] = useState<boolean>(() => {
+    try {
+      const cached = localStorage.getItem('eva_persisted_reels');
+      const parsed = cached ? JSON.parse(cached) : [];
+      return parsed.length === 0;
+    } catch {
+      return true;
+    }
+  });
+
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [isMuted, setIsMuted] = useState(true);
+  const [isPlaying, setIsPlaying] = useState(true);
+  const [showPlayIcon, setShowPlayIcon] = useState(false);
+  const [showHeartBurst, setShowHeartBurst] = useState(false);
+  const [activeCommentsReel, setActiveCommentsReel] = useState<ReelItem | null>(null);
+  const [bufferingId, setBufferingId] = useState<string | null>(null);
+  const [readyIds, setReadyIds] = useState<Set<string>>(new Set());
+  const [errorIds, setErrorIds] = useState<Set<string>>(new Set());
+  const [fallbackIds, setFallbackIds] = useState<Set<string>>(new Set());
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [followedLocal, setFollowedLocal] = useState<Set<string>>(new Set());
+
+  const [likedReels, setLikedReels] = useState<Set<string>>(() => {
+    try {
+      const saved = localStorage.getItem(`eva_liked_reels_${currentUser?.id || 'guest'}`);
+      return new Set(saved ? JSON.parse(saved) : []);
+    } catch {
+      return new Set();
+    }
+  });
+
+  const containerRef = useRef<HTMLDivElement>(null);
+  const videoRefs = useRef<{ [key: number]: HTMLVideoElement | null }>({});
+  const lastTapRef = useRef<number>(0);
+  const tapTimerRef = useRef<number | null>(null);
+
+  // Reload liked reels when the logged-in user becomes known / changes
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(`eva_liked_reels_${currentUser?.id || 'guest'}`);
+      setLikedReels(new Set(saved ? JSON.parse(saved) : []));
+    } catch {
+      setLikedReels(new Set());
+    }
+  }, [currentUser?.id]);
+
+  // Real-time Firestore Sync with error recovery and 10s safety timeout
+  useEffect(() => {
+    // 10-second safety timeout that guarantees loading ends in all paths
+    const safetyTimeout = setTimeout(() => {
+      setLoading(false);
+    }, 10000);
+
+    let unsubscribe: (() => void) | null = null;
+
+    const setupListener = (useQuery: boolean = true) => {
+      try {
+        const reelsCol = collection(db, 'reels');
+        // If the ordered query fails (e.g. index required), fall back to a simple query
+        const targetQuery = useQuery 
+          ? query(reelsCol, orderBy('created_at', 'desc')) 
+          : reelsCol;
+
+        unsubscribe = onSnapshot(
+          targetQuery,
+          (snapshot) => {
+            clearTimeout(safetyTimeout);
+            const fetched: ReelItem[] = [];
+            snapshot.forEach((docSnap) => {
+              fetched.push({ id: docSnap.id, ...docSnap.data() } as ReelItem);
+            });
+
+            // Client-side sort fallback ensures newest reels are always first (handles Firestore Timestamps correctly)
+            fetched.sort((a, b) => {
+              const tA = toMillis(a.created_at || (a as any).createdAt);
+              const tB = toMillis(b.created_at || (b as any).createdAt);
+              return tB - tA;
+            });
+
+            setReels(fetched);
+            try {
+              localStorage.setItem('eva_persisted_reels', JSON.stringify(fetched));
+            } catch {}
+            setLoading(false);
+          },
+          (err) => {
+            console.error('[Reels]', err);
+            // If query fails (e.g. index required), retry with simple collection query
+            if (useQuery) {
+              console.warn('[Reels] Query failed, falling back to simple collection query...');
+              setupListener(false);
+            } else {
+              setLoading(false);
+            }
+          }
+        );
+      } catch (err) {
+        console.error('[Reels]', err);
+        setLoading(false);
+      }
+    };
+
+    setupListener(true);
+
+    const handleLocalReel = (e: any) => {
+      const newReel = e.detail;
+      if (newReel) {
+        setReels((prev) => [newReel, ...prev.filter((r) => r.id !== newReel.id)]);
+        setActiveIndex(0);
+        setLoading(false);
+      }
+    };
+
+    window.addEventListener('eva_reel_created', handleLocalReel);
+    return () => {
+      clearTimeout(safetyTimeout);
+      if (unsubscribe) unsubscribe();
+      window.removeEventListener('eva_reel_created', handleLocalReel);
+    };
+  }, []);
+
+  // Keep activeIndex valid if reels are deleted
+  useEffect(() => {
+    if (reels.length > 0 && activeIndex > reels.length - 1) {
+      setActiveIndex(reels.length - 1);
+    }
+  }, [reels.length, activeIndex]);
+
+  // Sync with selected reel from Explore or direct navigation
+  useEffect(() => {
+    const targetId = contextSelectedReelId || (typeof window !== 'undefined' ? localStorage.getItem('eva_selected_reel_id') : null);
+    if (targetId && reels.length > 0) {
+      const targetIdx = reels.findIndex((r) => r.id === targetId);
+      if (targetIdx !== -1) {
+        setActiveIndex(targetIdx);
+        try {
+          localStorage.removeItem('eva_selected_reel_id');
+        } catch {}
+        setTimeout(() => {
+          const el = containerRef.current?.children[targetIdx] as HTMLElement;
+          if (el) {
+            el.scrollIntoView({ behavior: 'auto' });
+          }
+        }, 50);
+      }
+    }
+  }, [contextSelectedReelId, reels]);
+
+  // Play only the active reel (muted autoplay is allowed by mobile browsers), pause and rewind the others.
+  // Runs on active reel change only, so toggling the sound never restarts the video.
+  useEffect(() => {
+    Object.keys(videoRefs.current).forEach((key) => {
+      const idx = Number(key);
+      const vid = videoRefs.current[idx];
+      if (!vid) return;
+
+      if (idx === activeIndex) {
+        vid.muted = isMuted;
+        try {
+          vid.currentTime = 0;
+        } catch {}
+        const p = vid.play();
+        if (p !== undefined) {
+          p.then(() => setIsPlaying(true)).catch((err) => {
+            // If sound was on and the browser blocked autoplay, mute and retry immediately
+            console.warn('[Reels] Autoplay retry with mute:', err);
+            vid.muted = true;
+            setIsMuted(true);
+            vid.play().then(() => setIsPlaying(true)).catch((e) => {
+              console.error('[Reels] Autoplay blocked:', e);
+              setIsPlaying(false);
+            });
+          });
+        }
+      } else {
+        vid.pause();
+        try {
+          vid.currentTime = 0;
+        } catch {}
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeIndex, reels.length]);
+
+  // Apply mute changes to the active video WITHOUT restarting it
+  useEffect(() => {
+    const v = videoRefs.current[activeIndex];
+    if (v) v.muted = isMuted;
+  }, [isMuted, activeIndex]);
+
+  // Pause when the browser tab/app goes to background, resume when it returns
+  useEffect(() => {
+    const onVisibility = () => {
+      const v = videoRefs.current[activeIndex];
+      if (!v) return;
+      if (document.hidden) v.pause();
+      else if (isPlaying) v.play().catch(() => {});
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => document.removeEventListener('visibilitychange', onVisibility);
+  }, [activeIndex, isPlaying]);
+
+  // Clear pending tap timer on unmount
+  useEffect(() => {
+    return () => {
+      if (tapTimerRef.current) window.clearTimeout(tapTimerRef.current);
+    };
+  }, []);
+
+  const handleScroll = () => {
+    if (!containerRef.current) return;
+    const h = containerRef.current.clientHeight;
+    if (!h) return;
+    const top = containerRef.current.scrollTop;
+    const newIdx = Math.round(top / h);
+    if (newIdx !== activeIndex && newIdx >= 0 && newIdx < reels.length) {
+      setActiveIndex(newIdx);
+    }
+  };
+
+  const handleTogglePlay = () => {
+    const activeVid = videoRefs.current[activeIndex];
+    if (activeVid) {
+      if (activeVid.paused) {
+        activeVid.play().catch(() => {});
+        setIsPlaying(true);
+      } else {
+        activeVid.pause();
+        setIsPlaying(false);
+      }
+      setShowPlayIcon(true);
+      setTimeout(() => setShowPlayIcon(false), 400);
+    }
+  };
+
+  const handleToggleLike = async (reel: ReelItem) => {
+    if (!currentUser?.id) return;
+    const isLiked = likedReels.has(reel.id);
+    const updated = new Set(likedReels);
+    const nextCount = isLiked ? Math.max(0, (reel.likes_count || 1) - 1) : (reel.likes_count || 0) + 1;
+
+    if (isLiked) updated.delete(reel.id);
+    else updated.add(reel.id);
+
+    setLikedReels(updated);
+    try {
+      localStorage.setItem(`eva_liked_reels_${currentUser.id}`, JSON.stringify(Array.from(updated)));
+    } catch {}
+    setReels((prev) => prev.map((r) => (r.id === reel.id ? { ...r, likes_count: nextCount } : r)));
+
+    try {
+      await updateDoc(doc(db, 'reels', reel.id), { likes_count: nextCount });
+    } catch (e) {
+      console.error('[Reels] Like update error:', e);
+    }
+  };
+
+  // Single tap = play/pause (after a short delay), double tap = like. The two never fire together.
+  const handleScreenTap = () => {
+    const now = Date.now();
+    if (now - lastTapRef.current < 300) {
+      if (tapTimerRef.current) {
+        window.clearTimeout(tapTimerRef.current);
+        tapTimerRef.current = null;
+      }
+      lastTapRef.current = 0;
+      const r = reels[activeIndex];
+      if (r && currentUser?.id) {
+        if (!likedReels.has(r.id)) handleToggleLike(r);
+        setShowHeartBurst(true);
+        setTimeout(() => setShowHeartBurst(false), 600);
+      }
+      return;
+    }
+    lastTapRef.current = now;
+    tapTimerRef.current = window.setTimeout(() => {
+      handleTogglePlay();
+      tapTimerRef.current = null;
+    }, 300);
+  };
+
+  const handleDelete = async (reelId: string) => {
+    if (!window.confirm('حذف هذا المقطع نهائياً؟')) return;
+    setReels((prev) => prev.filter((r) => r.id !== reelId));
+    try {
+      await deleteDoc(doc(db, 'reels', reelId));
+    } catch (e) {
+      console.error('[Reels] Delete reel error:', e);
+    }
+  };
+
+  const handleShare = (reel: ReelItem) => {
+    if (contextShare) {
+      contextShare({
+        type: 'reel',
+        id: reel.id,
+        authorUsername: reel.username,
+        content: reel.caption
+      });
+      return;
+    }
+    if (navigator.share) {
+      navigator.share({ title: 'EVA Reel', url: window.location.href }).catch(() => {});
+    } else {
+      try {
+        navigator.clipboard.writeText(window.location.href);
+      } catch {}
+    }
+  };
+
+  const handleFollow = (authorId: string) => {
+    if (!currentUser?.id || !authorId || authorId === currentUser.id) return;
+    setFollowedLocal((prev) => {
+      const next = new Set(prev);
+      next.add(authorId);
+      return next;
+    });
+    try {
+      void contextToggleFollow?.(authorId);
+    } catch {}
+  };
+
+  return (
+    <div className="relative w-full h-[100dvh] bg-black select-none font-sans overflow-hidden">
+      <style>{`.eva-reels-scroll::-webkit-scrollbar{display:none}`}</style>
+
+      {/* Top bar: EVA Reels pill + sound button */}
+      {!activeCommentsReel && (
+        <div className="absolute top-3 inset-x-4 z-40 flex items-center justify-between pointer-events-none pt-[env(safe-area-inset-top,0px)]">
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <span className="px-3 py-1 rounded-full bg-black/60 backdrop-blur-md text-white font-bold text-xs border border-white/20 shadow-md">
+              ريلز EVA ✦
+            </span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsMuted((prev) => !prev);
+              }}
+              className="p-1.5 rounded-full bg-black/60 hover:bg-black/80 text-white backdrop-blur-md border border-white/20 shadow-md cursor-pointer"
+              title={isMuted ? 'تشغيل الصوت' : 'كتم الصوت'}
+            >
+              {isMuted ? <VolumeX className="w-4 h-4 text-rose-400" /> : <Volume2 className="w-4 h-4 text-emerald-400" />}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Loading state - always terminates */}
+      {loading && reels.length === 0 ? (
+        <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 bg-black text-zinc-400">
+          <Loader2 className="w-8 h-8 text-purple-500 animate-spin mb-3" />
+          <p className="text-xs text-zinc-400 font-medium">جاري تحميل مقاطع الريلز...</p>
+        </div>
+      ) : reels.length === 0 ? (
+        /* Arabic empty state when collection is empty */
+        <div className="w-full h-full flex flex-col items-center justify-center text-center p-6 bg-black text-zinc-400">
+          <div className="w-16 h-16 rounded-2xl bg-zinc-900/80 border border-zinc-800 flex items-center justify-center text-purple-400 mb-4 shadow-lg shadow-purple-900/20">
+            <Sparkles className="w-8 h-8" />
+          </div>
+          <p className="text-base font-bold text-white mb-1.5">لا توجد ريلز بعد</p>
+          <p className="text-xs text-zinc-400 max-w-xs leading-relaxed mb-5">
+            كن أول من يشارك أفكاره وإبداعه عبر مقاطع الريلز في منصة EVA
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              contextOpenCreate?.();
+            }}
+            className="py-2.5 px-6 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 text-white font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(147,51,234,0.4)] active:scale-95 transition-all cursor-pointer"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>نشر مقطع ريلز (+15 XP)</span>
+          </button>
+        </div>
+      ) : (
+        <div
+          ref={containerRef}
+          onScroll={handleScroll}
+          className="eva-reels-scroll w-full h-full overflow-y-scroll snap-y snap-mandatory"
+          style={{ scrollSnapType: 'y mandatory', scrollbarWidth: 'none', msOverflowStyle: 'none' }}
+        >
+          {reels.map((reel, idx) => {
+            const authorId = String(reel.user_id || reel.author_id || '');
+            const isOwner = currentUser?.id && (authorId === currentUser.id || reel.username === currentUser.username);
+            const isLiked = likedReels.has(reel.id);
+            const isActive = idx === activeIndex;
+            const username = cleanUsername(reel.username);
+            const level = reel.user_level || (authorId && authorId === currentUser?.id ? currentUser?.level : 1) || 1;
+            const isExpanded = expandedId === reel.id;
+            const isFollowing =
+              followedLocal.has(authorId) || Boolean(authorId && contextIsFollowing && contextIsFollowing(authorId));
+            const showFollowPlus = Boolean(authorId && currentUser?.id && authorId !== currentUser.id && !isFollowing);
+
+            // Only the active reel and its two neighbours get a video source: faster start, far less data and memory on phones
+            const shouldLoad = Math.abs(idx - activeIndex) <= 1;
+            const videoSrc = fallbackIds.has(reel.id) ? reel.video_url : optimizeVideoUrl(reel.video_url);
+            const isReady = readyIds.has(reel.id);
+            const hasError = errorIds.has(reel.id);
+
+            return (
+              <div
+                key={reel.id}
+                className="relative w-full h-[100dvh] snap-start bg-black flex flex-col justify-between items-center overflow-hidden shrink-0 select-none transform-gpu"
+              >
+                {/* Video: muted + playsInline for mobile autoplay, windowed loading, automatic fallback to original URL */}
+                <video
+                  ref={(el) => {
+                    videoRefs.current[idx] = el;
+                  }}
+                  src={shouldLoad ? videoSrc : undefined}
+                  loop
+                  muted={isMuted}
+                  playsInline
+                  webkit-playsinline="true"
+                  disablePictureInPicture
+                  preload={isActive ? 'auto' : 'metadata'}
+                  onLoadedData={() => {
+                    setReadyIds((prev) => {
+                      if (prev.has(reel.id)) return prev;
+                      const next = new Set(prev);
+                      next.add(reel.id);
+                      return next;
+                    });
+                    if (idx === activeIndex) {
+                      const v = videoRefs.current[idx];
+                      if (v && v.paused && isPlaying) {
+                        v.play().catch(() => {});
+                      }
+                    }
+                  }}
+                  onWaiting={() => {
+                    if (isActive) setBufferingId(reel.id);
+                  }}
+                  onCanPlay={() => {
+                    setBufferingId((cur) => (cur === reel.id ? null : cur));
+                  }}
+                  onPlaying={() => {
+                    setBufferingId((cur) => (cur === reel.id ? null : cur));
+                    if (isActive) setIsPlaying(true);
+                  }}
+                  onError={(e) => {
+                    console.error('[Reels] Video load error on item:', reel.id, e);
+                    // If the optimized URL failed, retry once with the original URL
+                    if (!fallbackIds.has(reel.id) && videoSrc !== reel.video_url) {
+                      setFallbackIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(reel.id);
+                        return next;
+                      });
+                    } else {
+                      setErrorIds((prev) => {
+                        const next = new Set(prev);
+                        next.add(reel.id);
+                        return next;
+                      });
+                    }
+                    setBufferingId((cur) => (cur === reel.id ? null : cur));
+                  }}
+                  className="absolute inset-0 w-full h-full object-cover z-0 will-change-transform"
+                />
+
+                {/* Spinner while the video prepares / buffers; clear message if it cannot play at all */}
+                {isActive && hasError ? (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 pointer-events-none">
+                    <p className="text-xs text-zinc-300 bg-black/60 px-3 py-1.5 rounded-full border border-white/10">
+                      تعذر تشغيل هذا المقطع
+                    </p>
+                  </div>
+                ) : isActive && (!isReady || bufferingId === reel.id) ? (
+                  <div className="absolute inset-0 z-10 flex flex-col items-center justify-center gap-2 pointer-events-none">
+                    <div className="w-8 h-8 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
+                  </div>
+                ) : null}
+
+                {/* Tap layer: play/pause, double-tap like, gradient for text readability */}
+                <div
+                  onClick={handleScreenTap}
+                  className="absolute inset-0 z-10 flex items-center justify-center pointer-events-auto bg-gradient-to-b from-black/40 via-transparent to-black/80"
+                >
+                  {showPlayIcon && isActive && (
+                    <div className="p-4 rounded-full bg-black/60 text-white backdrop-blur-md border border-white/10 shadow-2xl">
+                      {isPlaying ? <Play className="w-8 h-8 fill-white translate-x-0.5" /> : <Pause className="w-8 h-8 fill-white" />}
+                    </div>
+                  )}
+                  {showHeartBurst && isActive && (
+                    <div className="text-rose-500 drop-shadow-[0_0_20px_rgba(244,63,94,0.9)] animate-ping">
+                      <Heart className="w-20 h-20 fill-rose-500 stroke-[1.5]" />
+                    </div>
+                  )}
+                </div>
+
+                {/* Action buttons (side rail) */}
+                <div className="absolute end-3.5 bottom-16 sm:bottom-20 z-30 flex flex-col items-center gap-5 pointer-events-auto">
+                  {/* Avatar with follow (+) */}
+                  <div className="relative flex flex-col items-center cursor-pointer">
+                    <div
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onNavigateProfile?.(authorId || reel.username);
+                      }}
+                      className="active:scale-95 transition-transform"
+                    >
+                      <UserAvatar
+                        userId={authorId}
+                        name={username}
+                        avatarUrl={reel.user_avatar}
+                        size="md"
+                      />
+                    </div>
+
+                    {showFollowPlus && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleFollow(authorId);
+                        }}
+                        className="absolute -bottom-2 w-5 h-5 rounded-full bg-gradient-to-tr from-purple-600 to-pink-600 flex items-center justify-center text-white text-[10px] shadow-lg border border-black hover:scale-110 active:scale-95 transition-all z-20 cursor-pointer"
+                        title="متابعة"
+                      >
+                        <Plus className="w-3.5 h-3.5 stroke-[3]" />
+                      </button>
+                    )}
+                  </div>
+
+                  {/* Like */}
+                  <button
+                    type="button"
+                    onClick={() => handleToggleLike(reel)}
+                    className="flex flex-col items-center gap-1 active:scale-90 transition-transform cursor-pointer"
+                  >
+                    <Heart
+                      strokeWidth={2.2}
+                      className={`w-7 h-7 drop-shadow-md transition-all ${
+                        isLiked ? 'fill-red-500 text-red-500 scale-110 drop-shadow-[0_0_12px_rgba(239,68,68,0.8)]' : 'text-white'
+                      }`}
+                    />
+                    <span className="text-white font-medium text-xs drop-shadow">{reel.likes_count || 0}</span>
+                  </button>
+
+                  {/* Comments */}
+                  <button
+                    type="button"
+                    onClick={() => setActiveCommentsReel(reel)}
+                    className="flex flex-col items-center gap-1 active:scale-90 transition-transform cursor-pointer"
+                  >
+                    <MessageCircle strokeWidth={2.2} className="w-7 h-7 text-white drop-shadow-md" />
+                    <span className="text-white font-medium text-xs drop-shadow">{reel.comments_count || 0}</span>
+                  </button>
+
+                  {/* Share */}
+                  <button
+                    type="button"
+                    onClick={() => handleShare(reel)}
+                    className="flex flex-col items-center gap-1 active:scale-90 transition-transform cursor-pointer"
+                  >
+                    <Share2 strokeWidth={2.2} className="w-7 h-7 text-white drop-shadow-md" />
+                    <span className="text-white font-medium text-xs drop-shadow">0</span>
+                  </button>
+
+                  {/* Delete (reel owner only) */}
+                  {isOwner && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(reel.id)}
+                      className="flex flex-col items-center gap-1 active:scale-90 transition-transform cursor-pointer"
+                    >
+                      <Trash2 strokeWidth={2.2} className="w-6 h-6 text-red-400 drop-shadow-md" />
+                    </button>
+                  )}
+                </div>
+
+                {/* Publisher info with level badge next to the name */}
+                <div className="absolute start-4 bottom-16 sm:bottom-20 z-30 max-w-[70%] text-white pointer-events-auto space-y-2">
+                  <div className="flex items-center gap-2 mb-1">
+                    <h3
+                      onClick={() => onNavigateProfile?.(authorId || reel.username)}
+                      className="text-white font-bold text-sm tracking-tight hover:underline cursor-pointer flex items-center gap-1 drop-shadow-md"
+                    >
+                      <span>{username}</span>
+                    </h3>
+                    <LevelBadge level={level} />
+                  </div>
+
+                  {reel.caption && (
+                    <div className="text-xs text-slate-100 font-normal leading-relaxed drop-shadow-md break-words">
+                      <p className={isExpanded ? '' : 'line-clamp-2'}>{reel.caption}</p>
+                      {reel.caption.length > 70 && (
+                        <button
+                          type="button"
+                          onClick={() => setExpandedId(isExpanded ? null : reel.id)}
+                          className="text-pink-400 font-semibold text-[11px] mt-0.5 hover:underline cursor-pointer"
+                        >
+                          {isExpanded ? 'عرض أقل' : 'عرض المزيد'}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {activeCommentsReel && (
+        <CommentsModal
+          isOpen={Boolean(activeCommentsReel)}
+          onClose={() => setActiveCommentsReel(null)}
+          reel={activeCommentsReel}
+          currentUser={currentUser}
+          onNavigateProfile={onNavigateProfile || undefined}
+          onCommentAdded={(newCount) => {
+            setReels((prev) => prev.map((r) => r.id === activeCommentsReel.id ? { ...r, comments_count: newCount } : r));
+          }}
+        />
+      )}
+    </div>
+  );
+};
+
+export default ReelsScreen;

@@ -4,11 +4,15 @@ export type UserStatus = 'active' | 'banned' | 'suspended';
 export interface EvaUser {
   id: string;
   username: string;
+  full_name?: string;
+  name?: string;
   handle: string;
   email: string;
   avatar?: string;
+  avatar_url?: string;
   bio: string;
   xp: number;
+  points?: number;
   level: number;
   role: UserRole;
   status: UserStatus;
@@ -28,6 +32,17 @@ export interface EvaUser {
     likesReceived: number;
   };
   badges: string[];
+  following?: string[];
+  followers?: string[];
+  is_private?: boolean;
+  show_online_status?: boolean;
+  ai_strikes?: number;
+  ai_banned_until?: string | null;
+  media_violations_count?: number;
+  is_safety_flagged?: boolean;
+  safety_flagged_at?: string | null;
+  character_url?: string | null;
+  character_config?: Record<string, any> | null;
 }
 
 export type PostCategory = 'general' | 'contests' | 'gaming' | 'tech' | 'design';
@@ -37,11 +52,13 @@ export interface EvaPost {
   id: string;
   authorId: string;
   author: EvaUser;
+  user?: { id: string; username: string; avatar_url?: string; avatar?: string };
   content: string;
   mediaUrl?: string;
   mediaType?: 'image' | 'video' | 'none';
   category: PostCategory;
   likesCount: number;
+  likes_count?: number;
   commentsCount: number;
   sharesCount: number;
   viewsCount: number;
@@ -51,18 +68,65 @@ export interface EvaPost {
   reportsCount: number;
   createdAt: string;
   tags: string[];
+  userHasLiked?: boolean;
+  user_has_liked?: boolean;
   isLikedByMe?: boolean;
   isBookmarked?: boolean;
+  moderationStatus?: 'approved' | 'pending_review' | 'rejected';
+  moderation_status?: string;
+  moderationReason?: string;
+  moderation_reason?: string;
+  is_reel?: boolean;
+  type?: string;
+  user_id?: string;
+  author_id?: string;
+}
+
+export interface StoryOverlay {
+  id: string;
+  type: 'text' | 'sticker' | 'mention';
+  content?: string;
+  text?: string;
+  x: number;
+  y: number;
+  scale?: number;
+  rotation?: number;
+  color?: string;
+  bgStyle?: 'none' | 'dark' | 'white';
+  fontStyle?: 'modern' | 'bold' | 'soft' | 'classic' | 'neon' | 'elegant';
+  fontSize?: number;
+  sticker?: string;
+  stickerKind?: 'emoji' | 'time' | 'mood';
+  mentionedUserId?: string;
+  mentionedUsername?: string;
+  mentionedDisplayName?: string;
+  mentionedAvatar?: string;
+  style?: {
+    color?: string;
+    backgroundColor?: string;
+    fontSize?: number;
+    fontStyle?: 'modern' | 'classic' | 'neon' | 'elegant' | 'bold' | 'soft';
+    styleClass?: string;
+    stickerType?: 'clock' | 'emoji' | 'eva_badge' | 'time' | 'mood';
+  };
 }
 
 export interface EvaStory {
   id: string;
   authorId: string;
   author: EvaUser;
+  user?: { id: string; username: string; avatar_url?: string; avatar?: string };
   mediaUrl: string;
   caption?: string;
   createdAt: string;
   isViewed?: boolean;
+  filterCss?: string;
+  filter_css?: string;
+  overlays?: StoryOverlay[];
+  moderationStatus?: 'approved' | 'pending_review' | 'rejected';
+  moderation_status?: string;
+  moderationReason?: string;
+  moderation_reason?: string;
 }
 
 export interface EvaComment {
@@ -70,6 +134,7 @@ export interface EvaComment {
   postId: string;
   authorId: string;
   author: EvaUser;
+  user?: { id: string; username: string; avatar_url?: string; avatar?: string };
   content: string;
   createdAt: string;
   likesCount: number;
@@ -177,6 +242,9 @@ export interface ToastMessage {
   title: string;
   description?: string;
   type: 'success' | 'error' | 'info' | 'warning';
+  actionLabel?: string;
+  onClick?: () => void;
+  avatarUrl?: string;
 }
 
 export interface EvaChatMessage {
@@ -185,10 +253,21 @@ export interface EvaChatMessage {
   receiverId: string;
   conversationId?: string;
   text: string;
+  mediaUrl?: string;
+  media_url?: string;
+  story_media_url?: string;
+  storyMediaUrl?: string;
+  story_id?: string;
+  storyId?: string;
+  messageType?: 'text' | 'image' | 'audio' | 'video' | 'story_reply' | string;
+  message_type?: 'text' | 'image' | 'audio' | 'video' | 'story_reply' | string;
   createdAt: string;
   isRead: boolean;
+  readAt?: string;
   isEdited?: boolean;
   isDeleted?: boolean;
+  reactions?: Record<string, string>;
+  reaction?: string;
 }
 
 export interface EvaReelComment {
@@ -202,17 +281,29 @@ export interface EvaReelComment {
 
 export interface EvaReel {
   id: string;
+  user_id?: string;
   authorId: string;
   author: EvaUser;
+  user?: { id: string; username: string; avatar_url?: string; avatar?: string };
   videoUrl: string;
+  video_url?: string;
+  thumbnailUrl?: string;
   caption: string;
   musicTitle?: string;
   likesCount: number;
   commentsCount: number;
   sharesCount: number;
+  viewsCount?: number;
+  views_count?: number;
   isLikedByMe?: boolean;
+  isLiked?: boolean;
+  likedBy?: string[];
   createdAt: string;
   comments?: EvaReelComment[];
+  moderationStatus?: 'approved' | 'pending_review' | 'rejected';
+  moderation_status?: string;
+  moderationReason?: string;
+  moderation_reason?: string;
 }
 
-export type AppTab = 'feed' | 'reels' | 'explore' | 'create' | 'discussions' | 'profile' | 'chat';
+export type AppTab = 'feed' | 'reels' | 'explore' | 'create' | 'discussions' | 'profile' | 'chat' | 'notifications';
